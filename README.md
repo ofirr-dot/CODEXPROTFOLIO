@@ -1,40 +1,40 @@
-# Ofir Portfolio V2
+import { NextResponse } from "next/server";
+import { getDemoPortfolio } from "@/lib/demo-data";
+import type { PortfolioSnapshot } from "@/lib/types";
 
-מערכת חדשה לניהול תיק השקעות משפחתי: Google Sheets להזנת נתונים, Apps Script לעיבוד ושליחת טלגרם, ו-Next.js/Vercel להצגת דשבורד מאובטח.
+export const dynamic = "force-dynamic";
 
-## מה יש כאן
+export async function GET() {
+  const url = process.env.APPS_SCRIPT_URL;
+  const secret = process.env.APPS_SCRIPT_SECRET;
 
-- `app/` - אתר Next.js מוכן ל-Vercel.
-- `app/api/portfolio/route.ts` - API פנימי שמושך נתונים מ-Apps Script בלי לחשוף סודות לדפדפן.
-- `google-apps-script/Code.gs` - סקריפט שיוצר Google Sheet חדש, קורא ממנו נתונים, ומכין הודעת טלגרם.
-- `docs/sheets-schema.md` - מבנה הגיליונות והעמודות.
-- `.env.example` - משתני סביבה ל-Vercel.
+  if (!url || !secret) {
+    return NextResponse.json(getDemoPortfolio());
+  }
 
-## הרצה מקומית
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "getPortfolio", secret }),
+      cache: "no-store"
+    });
 
-```bash
-npm install
-npm run dev
-```
+    if (!response.ok) {
+      throw new Error(`Apps Script returned ${response.status}`);
+    }
 
-האתר יעלה עם נתוני דמו כל עוד לא הוגדרו משתני סביבה.
+    const data = (await response.json()) as PortfolioSnapshot | { error: string };
+    if ("error" in data) {
+      throw new Error(data.error);
+    }
 
-## פריסה ב-Vercel
-
-1. העלה את התיקייה הזו לריפו GitHub חדש.
-2. חבר את הריפו ל-Vercel.
-3. הגדר ב-Vercel את משתני הסביבה מתוך `.env.example`.
-4. פרוס מחדש.
-
-## הקמת Google Sheets חדש
-
-1. פתח Apps Script חדש: https://script.google.com
-2. הדבק את התוכן של `google-apps-script/Code.gs`.
-3. הרץ את `createPortfolioWorkbook`.
-4. שמור את כתובת הגיליון החדש.
-5. הרץ `setInitialScriptProperties` פעם אחת ועדכן שם את הערכים לפני ההרצה.
-6. פרוס כ-Web App עם גישה רק למי שמחזיק את הכתובת, כי ה-API עדיין מוגן על ידי `API_SECRET`.
-
-## העיקרון האבטחתי
-
-הדפדפן מדבר רק עם `/api/portfolio`. רק השרת של Vercel יודע את `APPS_SCRIPT_URL` ואת `APPS_SCRIPT_SECRET`, ורק Apps Script יודע את הטוקנים של Telegram/IBKR.
+    return NextResponse.json(data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown portfolio API error";
+    return NextResponse.json(
+      { ...getDemoPortfolio(), warning: message },
+      { status: 200 }
+    );
+  }
+}
